@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SuperAndes ERP</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{--bg:#f6f4ee;--sf:#fff;--tx:#1d2b24;--mu:#66736b;--ac:#1f6b4a;--wa:#c4570c;--bd:#dcd8cc;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#141a17;--sf:#1d2622;--tx:#e8efe9;--mu:#9aa8a0;--ac:#58c493;--wa:#f09a56;--bd:#2f3b35;--bad:#ff8a80}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+header{padding:14px 20px;border-bottom:1px solid var(--bd);display:flex;gap:18px;align-items:baseline;flex-wrap:wrap}
+h1{font:700 20px Georgia,serif;margin:0;color:var(--ac)}nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{background:none;border:0;padding:6px 12px;border-radius:6px;color:var(--mu);cursor:pointer;font:inherit}
+nav button.on{background:var(--ac);color:#fff}main{padding:20px;max-width:1150px;margin:auto}
+section{display:none}section.on{display:block}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:14px 0}
+.card{background:var(--sf);border:1px solid var(--bd);border-radius:8px;padding:12px 14px}
+.card b{display:block;font-size:22px}.card small{color:var(--mu)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.box{background:var(--sf);border:1px solid var(--bd);border-radius:8px;padding:14px;margin-bottom:14px;overflow-x:auto}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--bd);font-size:14px}
+input,select,button.b,textarea{font:inherit;padding:7px 9px;border:1px solid var(--bd);border-radius:6px;background:var(--sf);color:var(--tx)}
+button.b{background:var(--ac);color:#fff;border-color:var(--ac);cursor:pointer}button.s{background:none;color:var(--ac)}button.d{background:none;color:var(--bad);border-color:var(--bad)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}.err{color:var(--bad)}.ok{color:var(--ac)}
+.tag{font-size:12px;border:1px solid var(--wa);color:var(--wa);border-radius:10px;padding:1px 8px}
+#msgs{height:340px;overflow:auto;display:flex;flex-direction:column;gap:8px}.m{padding:8px 12px;border-radius:10px;max-width:85%}
+.u{align-self:flex-end;background:var(--ac);color:#fff}.a{background:var(--bg);border:1px solid var(--bd)}
+:focus-visible{outline:2px solid var(--wa);outline-offset:2px}
+</style></head><body>
+<header><h1>SuperAndes ERP</h1><nav id="nav"></nav></header>
+<main>
+<section id="dash"><div class="row"><label>Desde <input type="date" id="fd"></label><label>Hasta <input type="date" id="fh"></label>
+<label>Sucursal <select id="fs"><option value="">Todas</option></select></label><button class="b" onclick="loadDash()">Actualizar</button></div>
+<div class="cards" id="kpis"></div><div class="box" id="interp"></div>
+<div class="grid"><div class="box"><canvas id="c1"></canvas></div><div class="box"><canvas id="c2"></canvas></div><div class="box"><canvas id="c3"></canvas></div></div>
+<div class="box"><small>Los agentes y el chatbot consultan estas mismas funciones de KPI: el Agente comercial contrasta ventas, ticket y margen con este tablero, y el chatbot responde ventas, ticket, margen y recurrentes con los valores aquí mostrados.</small></div></section>
+
+<section id="prod"><div class="box"><h3 id="pt">Nuevo producto</h3><div class="row">
+<input type="hidden" id="p_id"><input id="p_nombre" placeholder="Nombre"><input id="p_cat" placeholder="Categoría"><input id="p_precio" type="number" placeholder="Precio">
+<input id="p_costo" type="number" placeholder="Costo"><input id="p_stock" type="number" placeholder="Stock"><input id="p_min" type="number" placeholder="Stock mín." value="15">
+<select id="p_prov"></select><button class="b" onclick="saveProd()">Guardar</button><button class="s b" onclick="resetProd()">Limpiar</button></div><div id="p_msg"></div></div>
+<div class="row"><input id="busca" placeholder="Buscar producto…" oninput="loadProd()"><a href="#" onclick="csv();return false">Descargar reporte CSV</a></div>
+<div class="box"><table id="tprod"></table></div></section>
+
+<section id="vent"><div class="box"><h3>Registrar venta</h3><div class="row"><select id="v_suc"></select><select id="v_cli"></select></div><div id="v_items"></div>
+<div class="row"><button class="s b" onclick="addItem()">+ Producto</button><button class="b" onclick="saveVenta()">Registrar venta</button></div><div id="v_msg"></div></div>
+<div class="box"><h3>Últimas ventas</h3><table id="tvent"></table></div></section>
+
+<section id="ped"><div class="box"><h3>Nuevo pedido a proveedor</h3><div class="row"><select id="o_prov"></select><select id="o_prod"></select>
+<input id="o_cant" type="number" placeholder="Cantidad"><input id="o_dias" type="number" placeholder="Días entrega" value="3"><button class="b" onclick="savePed()">Crear pedido</button></div><div id="o_msg"></div></div>
+<div class="box"><table id="tped"></table></div></section>
+
+<section id="agen"><div class="row"><button class="b" onclick="runAg('inventario')">Ejecutar Analista de inventario</button><button class="b" onclick="runAg('comercial')">Ejecutar Analista comercial</button></div>
+<div id="agout"></div></section>
+
+<section id="chat"><div class="box"><div id="msgs"></div><div class="row"><input id="q" style="flex:1" placeholder="Ej: ¿Qué productos presentan riesgo de agotamiento?" onkeydown="if(event.key==='Enter')ask()"><button class="b" onclick="ask()">Preguntar</button></div></div></section>
+<section id="audi"><div class="box"><table id="taudi"></table></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const money=x=>"$"+Math.round(x).toLocaleString("es-CO");
+async function api(p,m="GET",b){const r=await fetch("/api/"+p,{method:m,headers:{"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined});const j=await r.json();if(!r.ok)throw new Error(j.error||"Error");return j}
+const msg=(id,t,ok)=>{$(id).className=ok?"ok":"err";$(id).textContent=t};
+const tabs={dash:"Dashboard",prod:"Productos",vent:"Ventas",ped:"Pedidos",agen:"Agentes IA",chat:"Chatbot",audi:"Auditoría"};
+$("nav").innerHTML=Object.entries(tabs).map(([k,v])=>`<button data-t="${k}" onclick="show('${k}')">${v}</button>`).join("");
+function show(t){document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id===t));document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));
+({dash:loadDash,prod:loadProd,vent:loadVent,ped:loadPed,audi:loadAudi,chat:()=>{if(!$("msgs").children.length)bot("Hola, soy el asistente del ERP. Pregúntame por ventas, inventario, sucursales o pedidos.")}})[t]?.()}
+let SUC=[],PROV=[],CLI=[],PRODS=[],charts={};
+async function init(){[SUC,PROV,CLI]=await Promise.all([api("sucursales"),api("proveedores"),api("clientes")]);
+const o=(a,l)=>a.map(x=>`<option value="${x.id}">${esc(x.nombre)}</option>`).join("");
+$("fs").innerHTML+=o(SUC);$("v_suc").innerHTML=o(SUC);$("v_cli").innerHTML='<option value="">Cliente anónimo</option>'+o(CLI);$("p_prov").innerHTML='<option value="">Proveedor…</option>'+o(PROV);$("o_prov").innerHTML=o(PROV);
+const h=new Date(),d=new Date(h-30*864e5);$("fh").value=h.toISOString().slice(0,10);$("fd").value=d.toISOString().slice(0,10);addItem();show("dash")}
+function svgChart(id,type,labels,data,label){const cv=$(id);let host=cv.nextElementSibling&&cv.nextElementSibling.dataset.fb?cv.nextElementSibling:null;if(!host){host=document.createElement("div");host.dataset.fb=1;cv.after(host);cv.style.display="none"}
+const W=520,H=270,pl=62,pb=70,pt=28,mx=Math.max(...data,1),n=Math.max(data.length,1),bw=(W-pl-10)/n,y=v=>pt+(H-pt-pb)*(1-v/mx);
+let t=`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(label)}"><text x="${W/2}" y="16" text-anchor="middle" font-size="13" fill="currentColor">${esc(label)}</text>`;
+for(let i=0;i<=4;i++){const v=mx*i/4;t+=`<line x1="${pl}" x2="${W-10}" y1="${y(v)}" y2="${y(v)}" stroke="#8886"/><text x="${pl-5}" y="${y(v)+3}" text-anchor="end" font-size="9" fill="currentColor">${(v/1e6).toFixed(2)}M</text>`}
+if(type==="line")t+=`<polyline fill="none" stroke="#1f6b4a" stroke-width="2" points="${data.map((v,i)=>`${pl+bw*i+bw/2},${y(v)}`).join(" ")}"/>`;
+else data.forEach((v,i)=>{t+=`<rect x="${pl+bw*i+bw*.15}" y="${y(v)}" width="${bw*.7}" height="${H-pb-y(v)}" fill="#1f6b4a"/>`});
+const st=Math.ceil(n/8);labels.forEach((l,i)=>{if(i%st===0)t+=`<text transform="translate(${pl+bw*i+bw/2},${H-pb+10}) rotate(35)" font-size="9" fill="currentColor">${esc(String(l).slice(type==="line"?5:0,16))}</text>`});host.innerHTML=t+"</svg>"}
+function chart(id,type,labels,data,label){if(typeof Chart==="undefined")return svgChart(id,type,labels,data,label);charts[id]?.destroy();charts[id]=new Chart($(id),{type,data:{labels,datasets:[{label,data,backgroundColor:"#1f6b4a",borderColor:"#1f6b4a",tension:.25}]},options:{plugins:{title:{display:true,text:label}}}})}
+async function loadDash(){try{const q=new URLSearchParams({desde:$("fd").value,hasta:$("fh").value,sucursal:$("fs").value});const d=await api("kpis?"+q),K={};
+$("kpis").innerHTML=d.kpis.map(k=>{K[k.nombre]=k;const v=k.unidad==="COP"?money(k.valor):k.valor.toLocaleString("es-CO")+(k.unidad==="%"?"%":"");
+return `<div class="card" title="${esc(k.definicion+' Fórmula: '+k.formula+'. Fuente: '+k.fuente)}"><small>${esc(k.nombre)}</small><b>${v}</b><small>${esc(k.formula)}<br>${esc(k.periodo)} · ${esc(k.fuente)}</small></div>`}).join("");
+$("interp").innerHTML=`<b>Interpretación.</b> Ventas de ${money(K["Ventas totales"].valor)} con ticket promedio de ${money(K["Ticket promedio"].valor)} y margen bruto de ${K["Margen bruto"].valor}%. Hay ${K["Nivel de agotamiento"].valor}% de productos agotados y ${K["Productos de baja rotación"].valor} de baja rotación; el cumplimiento de pedidos es ${K["Cumplimiento de pedidos"].valor}%.`;
+const g=d.graficos;chart("c1","line",g.ventas_dia.map(x=>x.dia),g.ventas_dia.map(x=>x.total),"Ventas por día (COP)");chart("c2","bar",g.ventas_sucursal.map(x=>x.sucursal),g.ventas_sucursal.map(x=>x.total),"Ventas por sucursal (COP)");chart("c3","bar",g.top_productos.map(x=>x.producto),g.top_productos.map(x=>x.ingresos),"Top productos por ingresos (COP)")}catch(e){$("interp").innerHTML=`<span class="err">${esc(e.message)}</span>`}}
+async function loadProd(){PRODS=await api("productos?q="+encodeURIComponent($("busca").value));
+$("tprod").innerHTML="<tr><th>Producto</th><th>Categoría</th><th>Precio</th><th>Costo</th><th>Stock</th><th>Mín.</th><th></th></tr>"+PRODS.map(p=>`<tr><td>${esc(p.nombre)}</td><td>${esc(p.categoria)}</td><td>${money(p.precio)}</td><td>${money(p.costo)}</td><td class="${p.stock<=p.stock_min?'err':''}">${p.stock}</td><td>${p.stock_min}</td><td><button class="s b" onclick="editProd(${p.id})">Editar</button> <button class="d b" onclick="delProd(${p.id})">Eliminar</button></td></tr>`).join("")}
+function editProd(id){const p=PRODS.find(x=>x.id===id);$("pt").textContent="Editar producto";$("p_id").value=p.id;$("p_nombre").value=p.nombre;$("p_cat").value=p.categoria;$("p_precio").value=p.precio;$("p_costo").value=p.costo;$("p_stock").value=p.stock;$("p_min").value=p.stock_min;$("p_prov").value=p.proveedor_id||""}
+function resetProd(){$("pt").textContent="Nuevo producto";["p_id","p_nombre","p_cat","p_precio","p_costo","p_stock"].forEach(i=>$(i).value="");$("p_min").value=15}
+async function saveProd(){const b={nombre:$("p_nombre").value,categoria:$("p_cat").value,precio:$("p_precio").value,costo:$("p_costo").value,stock:$("p_stock").value||0,stock_min:$("p_min").value||0,proveedor_id:$("p_prov").value};
+try{$("p_id").value?await api("productos/"+$("p_id").value,"PUT",b):await api("productos","POST",b);msg("p_msg","Producto guardado.",1);resetProd();loadProd()}catch(e){msg("p_msg",e.message)}}
+async function delProd(id){if(!confirm("¿Eliminar producto?"))return;try{const r=await api("productos/"+id,"DELETE");msg("p_msg",r.mensaje,1);loadProd()}catch(e){msg("p_msg",e.message)}}
+async function addItem(){if(!PRODS.length)PRODS=await api("productos");const d=document.createElement("div");d.className="row";
+d.innerHTML=`<select>${PRODS.map(p=>`<option value="${p.id}">${esc(p.nombre)} (stock ${p.stock})</option>`).join("")}</select><input type="number" min="1" value="1" style="width:80px">`;$("v_items").appendChild(d)}
+async function saveVenta(){const items=[...$("v_items").children].map(r=>({producto_id:r.children[0].value,cantidad:r.children[1].value}));
+try{const r=await api("ventas","POST",{sucursal_id:$("v_suc").value,cliente_id:$("v_cli").value,items});msg("v_msg",`Venta #${r.id} registrada por ${money(r.total)}. Inventario actualizado.`,1);PRODS=[];$("v_items").innerHTML="";addItem();loadVent()}catch(e){msg("v_msg",e.message)}}
+async function loadVent(){const v=await api("ventas");$("tvent").innerHTML="<tr><th>#</th><th>Fecha</th><th>Sucursal</th><th>Cliente</th><th>Total</th></tr>"+v.map(x=>`<tr><td>${x.id}</td><td>${esc(x.fecha)}</td><td>${esc(x.sucursal)}</td><td>${esc(x.cliente||"Anónimo")}</td><td>${money(x.total)}</td></tr>`).join("")}
+async function loadPed(){PRODS=await api("productos");$("o_prod").innerHTML=PRODS.map(p=>`<option value="${p.id}">${esc(p.nombre)}</option>`).join("");const p=await api("pedidos");
+$("tped").innerHTML="<tr><th>#</th><th>Proveedor</th><th>Producto</th><th>Cant.</th><th>Esperado</th><th>Estado</th><th></th></tr>"+p.map(x=>`<tr><td>${x.id}</td><td>${esc(x.proveedor)}</td><td>${esc(x.producto)}</td><td>${x.cantidad}</td><td>${x.fecha_esperada}</td><td>${x.estado}</td><td>${x.estado==="PENDIENTE"?`<button class="b" onclick="recibir(${x.id})">Recibir</button>`:""}</td></tr>`).join("")}
+async function savePed(){try{await api("pedidos","POST",{proveedor_id:$("o_prov").value,producto_id:$("o_prod").value,cantidad:$("o_cant").value,dias_entrega:$("o_dias").value});msg("o_msg","Pedido creado.",1);loadPed()}catch(e){msg("o_msg",e.message)}}
+async function recibir(id){try{await api(`pedidos/${id}/recibir`,"POST");msg("o_msg","Pedido recibido: inventario actualizado.",1);loadPed()}catch(e){msg("o_msg",e.message)}}
+async function runAg(n){$("agout").innerHTML="Ejecutando…";try{const r=await api("agentes/"+n);let h=`<div class="box"><h3>${esc(r.agente)} <span class="tag">IA · requiere validación humana</span></h3><p>${esc(r.resumen)} <small>(resumen: ${r.resumen_generado_por})</small></p>`;
+if(n==="inventario"){h+="<table><tr><th>Producto</th><th>Stock</th><th>Prioridad</th><th>Cobertura (d)</th><th>En camino</th><th>Sugerido</th><th>Proveedor</th></tr>"+r.recomendaciones.map(x=>`<tr><td>${esc(x.producto)}</td><td>${x.stock}</td><td>${x.prioridad}</td><td>${x.cobertura_dias??"—"}</td><td>${x.pedido_en_camino}</td><td>${x.cantidad_sugerida}</td><td>${esc(x.proveedor)}</td></tr>`).join("")+"</table><h4>Criterios</h4><ul>"+r.criterios.map(c=>`<li>${esc(c)}</li>`).join("")+"</ul>"}
+else{h+=`<p>Tendencia: ${money(r.tendencia.ultimos_15_dias)} vs ${money(r.tendencia["15_dias_previos"])} (${r.tendencia.variacion_pct}%).</p><h4>Acciones sugeridas</h4><ul>${r.acciones_sugeridas.map(a=>`<li>${esc(a)}</li>`).join("")}</ul><p><small>Interacción: consume al ${esc(r.interaccion.consume_de)}; ${r.interaccion.productos_en_alerta.length} productos en alerta. Contraste con dashboard: ${esc(JSON.stringify(r.contraste_dashboard))}</small></p>`}
+$("agout").innerHTML=h+"</div>"}catch(e){$("agout").innerHTML=`<span class="err">${esc(e.message)}</span>`}}
+const bot=(t,x)=>{const d=document.createElement("div");d.className="m a";d.textContent=t;if(x){const s=document.createElement("small");s.style.display="block";s.style.color="var(--mu)";s.textContent=x;d.appendChild(s)}$("msgs").appendChild(d);$("msgs").scrollTop=1e9};
+async function ask(){const t=$("q").value.trim();if(!t)return;$("q").value="";const u=document.createElement("div");u.className="m u";u.textContent=t;$("msgs").appendChild(u);
+try{const r=await api("chat","POST",{pregunta:t});bot(r.respuesta,`Fuente: ${r.fuente} · ${r.aviso}`)}catch(e){bot("Error: "+e.message)}}
+async function loadAudi(){const a=await api("auditoria");$("taudi").innerHTML="<tr><th>Fecha</th><th>Actor</th><th>Acción</th><th>Detalle</th></tr>"+a.map(x=>`<tr><td>${x.ts}</td><td>${esc(x.actor)}</td><td>${esc(x.accion)}</td><td>${esc(x.detalle)}</td></tr>`).join("")}
+async function csv(){const r=await api("reporte.csv");const t=["nombre,categoria,precio,costo,stock,stock_min",...r.map(x=>Object.values(x).map(v=>`"${v}"`).join(","))].join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/csv"}));a.download="inventario.csv";a.click()}
+init();
+</script></body></html>
